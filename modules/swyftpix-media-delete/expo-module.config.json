@@ -1,11 +1,14 @@
 {
-  "platforms": ["android"],
+  "platforms": [
+    "android"
+  ],
   "android": {
     "modules": [
       "expo.modules.swyftpixmedia.SwyftPixMediaDeleteModule",
       "expo.modules.swyftpixmedia.SwyftPixFileAccessModule",
       "expo.modules.swyftpixmedia.SwyftPixOfficePreviewModule",
-      "expo.modules.swyftpixmedia.SwyftPixPptxPreviewModule"
+      "expo.modules.swyftpixmedia.SwyftPixPptxPreviewModule",
+      "expo.modules.swyftpixmedia.SwyftPixUpdateModule"
     ]
   }
 }

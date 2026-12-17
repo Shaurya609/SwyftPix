@@ -6,6 +6,8 @@ import android.util.Base64
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
 import java.util.zip.ZipFile
 
 /** Native PPTX visual preview renderer. Reconstructs slide geometry, fills, text and embedded images. */
@@ -52,17 +54,13 @@ class SwyftPixPptxPreviewModule : Module() {
 
   private fun buildHtml(zip: ZipFile): String {
     val size = readSlideSize(zip)
-    val entries = zip.entries().asSequence()
-      .filter { !it.isDirectory && it.name.matches(Regex("ppt/slides/slide\\d+\\.xml")) }
-      .sortedBy { Regex("slide(\\d+)\\.xml").find(it.name)?.groupValues?.get(1)?.toIntOrNull() ?: 0 }
-      .toList()
-
+    val entries = orderedSlides(zip)
     if (entries.isEmpty()) return ""
 
     val slideRatio = "%.8f".format(java.util.Locale.US, size.width / size.height)
 
     val slides = entries.mapIndexed { index, entry ->
-      renderSlide(zip, entry.name, index + 1, size)
+      renderSlide(zip, entry, index + 1, size)
     }.joinToString("")
 
     return """
@@ -77,7 +75,7 @@ class SwyftPixPptxPreviewModule : Module() {
         .slide.active{display:block}
         .shape{position:absolute;overflow:hidden;white-space:pre-wrap;word-break:break-word}
         .picture{position:absolute;object-fit:contain}
-        .connector{position:absolute;height:0;border-top-style:solid;transform-origin:0 0;z-index:2}
+        .connector{position:absolute;height:0;border-top-style:solid;transform-origin:0 0}
         .connector-arrow{position:absolute;right:-1px;top:-5px;width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:8px solid currentColor}
         .table-frame{position:absolute;overflow:hidden;background:rgba(255,255,255,.92)}
         .ppt-table{width:100%;height:100%;border-collapse:collapse;table-layout:fixed;color:#171717;font-size:calc(1.45vw * var(--pptx-scale));line-height:1.1}
@@ -123,11 +121,50 @@ class SwyftPixPptxPreviewModule : Module() {
     """.trimIndent()
   }
 
+  private fun <T : Any> xmlElements(zip: ZipFile, part: String, localName: String,
+                                item: (XmlPullParser) -> T?): List<T> {
+    val entry = zip.getEntry(part) ?: return emptyList()
+    require(entry.size in 1..4_194_304) { "Invalid PPTX XML entry size" }
+    val out = mutableListOf<T>()
+    val parser = Xml.newPullParser()
+    parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+    zip.getInputStream(entry).use { input ->
+      parser.setInput(input, null)
+      while (true) {
+        when (parser.nextToken()) {
+          XmlPullParser.END_DOCUMENT -> break
+          XmlPullParser.DOCDECL -> error("Document declarations are not supported in PPTX XML")
+          XmlPullParser.START_TAG -> if (parser.name == localName) item(parser)?.let { out.add(it) }
+        }
+      }
+    }
+    return out
+  }
+
+  private fun resolvePart(parent: String, target: String): String =
+    normalizeZipPath(if (target.startsWith('/')) target else parent.substringBeforeLast('/') + "/" + target)
+
+  private fun orderedSlides(zip: ZipFile): List<String> {
+    val names = zip.entries().asSequence()
+      .filter { !it.isDirectory && it.name.matches(Regex("ppt/slides/[^/]+\\.xml")) }
+      .map { it.name }.toSet()
+    val part = "ppt/presentation.xml"
+    val ids = xmlElements(zip, part, "sldId") { el ->
+      (0 until el.attributeCount).firstOrNull { el.getAttributeName(it) == "id" &&
+        el.getAttributeNamespace(it)?.endsWith("/relationships") == true }?.let { el.getAttributeValue(it) }
+    }
+    if (ids.isNotEmpty()) {
+      val relationships = readRelationships(zip, part)
+      return ids.mapNotNull { id -> relationships[id]?.let { resolvePart(part, it) }?.takeIf { it in names } }
+    }
+    return names.sortedWith(compareBy({ Regex("slide(\\d+)\\.xml").find(it)?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE }, { it }))
+  }
+
   private fun renderSlide(zip: ZipFile, slideName: String, number: Int, size: SlideSize): String {
     val xml = zip.getInputStream(zip.getEntry(slideName)).bufferedReader().readText()
     val rels = readRelationships(zip, slideName)
     val layoutName = rels.values.firstOrNull { it.contains("slideLayouts/") }?.let {
-      normalizeZipPath(slideName.substringBeforeLast('/') + "/" + it)
+      resolvePart(slideName, it)
     }
     val groups = findGroupRanges(xml)
     val out = StringBuilder("<section class=\"slide\">")
@@ -136,6 +173,7 @@ class SwyftPixPptxPreviewModule : Module() {
       out.append("<div style=\"position:absolute;inset:0;background:$it\"></div>")
     }
 
+    val layers = sortedMapOf<Int, String>()
     Regex("<p:sp\\b.*?</p:sp>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(xml).forEach { match ->
       val shape = match.value
       val bounds = extractBounds(shape, size, transformsFor(groups, match.range.first))
@@ -172,18 +210,18 @@ class SwyftPixPptxPreviewModule : Module() {
         if (italic) append("font-style:italic;")
       }
 
-      out.append("<div class=\"shape\" style=\"")
+      layers[match.range.first] = StringBuilder("<div class=\"shape\" style=\"")
         .append(style)
         .append("\">")
         .append(escapeHtml(text))
-        .append("</div>")
+        .append("</div>").toString()
     }
 
     Regex("<p:graphicFrame\\b.*?</p:graphicFrame>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(xml).forEach { match ->
       val frame = match.value
       val bounds = extractBounds(frame, size, transformsFor(groups, match.range.first)) ?: return@forEach
       val table = Regex("<a:tbl\\b.*?</a:tbl>", setOf(RegexOption.DOT_MATCHES_ALL)).find(frame)?.value ?: return@forEach
-      out.append(renderTable(table, bounds))
+      layers[match.range.first] = renderTable(table, bounds)
     }
 
     Regex("<p:cxnSp\\b.*?</p:cxnSp>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(xml).forEach { match ->
@@ -194,7 +232,7 @@ class SwyftPixPptxPreviewModule : Module() {
       val color = extractShapeFill(connector) ?: "#6F6F6F"
       val lineWidth = (Regex("<a:ln[^>]*w=\"(\\d+)\"").find(connector)?.groupValues?.get(1)?.toDoubleOrNull() ?: 12700.0) / 12700.0
       val arrow = if (connector.contains("<a:headEnd") || connector.contains("<a:tailEnd")) "<i class=\"connector-arrow\"></i>" else ""
-      out.append("<div class=\"connector\" style=\"left:${bounds.x}%;top:${bounds.y}%;width:${length}%;border-top-width:${lineWidth.coerceIn(1.0, 4.0)}px;border-top-color:$color;color:$color;transform:rotate(${angle}deg)\">$arrow</div>")
+      layers[match.range.first] = "<div class=\"connector\" style=\"left:${bounds.x}%;top:${bounds.y}%;width:${length}%;border-top-width:${lineWidth.coerceIn(1.0, 4.0)}px;border-top-color:$color;color:$color;transform:rotate(${angle}deg)\">$arrow</div>"
     }
 
     Regex("<p:pic\\b.*?</p:pic>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(xml).forEach { match ->
@@ -202,13 +240,14 @@ class SwyftPixPptxPreviewModule : Module() {
       val bounds = extractBounds(pic, size, transformsFor(groups, match.range.first)) ?: return@forEach
       val embed = Regex("r:embed=\"([^\"]+)\"").find(pic)?.groupValues?.get(1) ?: return@forEach
       val target = rels[embed] ?: return@forEach
-      val entryName = normalizeZipPath(slideName.substringBeforeLast('/') + "/" + target)
+      val entryName = resolvePart(slideName, target)
       val entry = zip.getEntry(entryName) ?: return@forEach
       val encoded = Base64.encodeToString(zip.getInputStream(entry).readBytes(), Base64.NO_WRAP)
-      out.append("<img class=\"picture\" src=\"data:${mimeFor(entryName)};base64,$encoded\" style=\"")
-        .append("left:${bounds.x}%;top:${bounds.y}%;width:${bounds.w}%;height:${bounds.h}%;\">")
+      layers[match.range.first] = StringBuilder("<img class=\"picture\" src=\"data:${mimeFor(entryName)};base64,$encoded\" style=\"")
+        .append("left:${bounds.x}%;top:${bounds.y}%;width:${bounds.w}%;height:${bounds.h}%;\">").toString()
     }
 
+    layers.values.forEach { out.append(it) }
     out.append("<div class=\"slide-number\">$number</div></section>")
     return out.toString()
   }
@@ -359,11 +398,13 @@ class SwyftPixPptxPreviewModule : Module() {
 
   private fun readRelationships(zip: ZipFile, slideName: String): Map<String, String> {
     val relPath = slideName.substringBeforeLast('/') + "/_rels/" + slideName.substringAfterLast('/') + ".rels"
-    val entry = zip.getEntry(relPath) ?: return emptyMap()
-    val xml = zip.getInputStream(entry).bufferedReader().readText()
-    return Regex("<Relationship\\b[^>]*Id=\"([^\"]+)\"[^>]*Target=\"([^\"]+)\"", RegexOption.DOT_MATCHES_ALL)
-      .findAll(xml)
-      .associate { it.groupValues[1] to it.groupValues[2] }
+    return xmlElements(zip, relPath, "Relationship") { el ->
+      val id = el.getAttributeValue(null, "Id")
+      val target = el.getAttributeValue(null, "Target")
+      if (id.isNullOrEmpty() || target.isNullOrEmpty() ||
+        el.getAttributeValue(null, "TargetMode").equals("External", ignoreCase = true)) null
+      else id to target
+    }.toMap()
   }
 
   private fun normalizeZipPath(path: String): String {

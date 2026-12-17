@@ -6,6 +6,7 @@ import { useFocusEffect } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 import { MOCK_MEDIA_ITEMS } from '@/constants/mock-media';
+import { CheckForUpdates } from '@/components/check-for-updates';
 import { StorageSummary } from '@/components/storage-summary';
 import { MediaReviewCard, MediaReviewCardRef } from '@/components/media-review-card';
 import { ThemedText } from '@/components/themed-text';
@@ -263,6 +264,7 @@ export default function HomeScreen() {
         <ThemedText style={styles.categoryHeading} type="title">What do you want to clean?</ThemedText>
         <ThemedText style={styles.categorySubheading} lightColor="#687076" darkColor="#9BA1A6">Choose a file type to start swiping.</ThemedText>
         <View style={styles.categoryGrid}>{CATEGORIES.map(category => <TouchableOpacity key={category.id} style={[styles.categoryCard, isDark ? styles.categoryCardDark : styles.categoryCardLight]} onPress={() => handleSelectCategory(category.id)} activeOpacity={0.85}><View style={styles.categoryIcon}><MaterialIcons name={category.icon as any} size={34} color="#0a7ea4" /></View><ThemedText style={styles.categoryLabel} type="defaultSemiBold">{category.label}</ThemedText><ThemedText style={styles.categorySubtitle} lightColor="#687076" darkColor="#9BA1A6">{category.subtitle}</ThemedText></TouchableOpacity>)}</View>
+        <CheckForUpdates />
       </ScrollView>
     </View>
   );
