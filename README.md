@@ -21,9 +21,9 @@ Review decisions and Trash entries are saved locally. You can set a retention pe
 
 ## Test on Android
 
-Tester APKs have been shared directly. Public downloads will appear under [GitHub Releases](https://github.com/Shaurya609/SwyftPix/releases) when published.
+[Download the latest Android APK from GitHub Releases](https://github.com/Shaurya609/SwyftPix/releases/latest).
 
-1. Install the tester APK provided by the maintainer on an ARM64 phone running Android 11 or newer.
+1. Download **SwyftPix.apk** and open it on an ARM64 phone running Android 11 or newer. If you have an older privately shared tester build, read the release notes before uninstalling it.
 2. Open SwyftPix, tap **Allow Storage Access**, and enable **All Files Access** in Android Settings. Return to the app to choose a category.
 3. Try reviewing and restoring a disposable file. To test permanent deletion, use a disposable copy and verify that it disappears from the phone's file manager as well as SwyftPix Trash.
 
