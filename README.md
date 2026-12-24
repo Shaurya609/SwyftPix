@@ -1,35 +1,52 @@
+<p align="center">
+  <img src="assets/images/icon.png" alt="SwyftPix app icon" width="112">
+</p>
+
 # SwyftPix
 
-SwyftPix is an Expo/React Native application for reviewing, organizing, previewing, and managing media and documents on an Android device.
+SwyftPix is an Android app for reviewing and cleaning up files on your phone. Pick a category, preview each file, then swipe right to keep it or left to move it to SwyftPix Trash. Open Trash to restore a file or permanently delete it from the device.
 
-## Project state
+SwyftPix is in early Android testing. The current app source lives on [`phase-2d-retention`](https://github.com/Shaurya609/SwyftPix/tree/phase-2d-retention).
 
-This repository uses a living project-state document to track what is working, what is being developed, known issues, testing status, and the next concrete workstream:
+## What you can review
 
-**[PROJECT_STATE.md](PROJECT_STATE.md)**
+| Category | In-app support |
+| --- | --- |
+| Photos, videos, and audio | Image previews and video or audio playback |
+| PDF and plain text | Page navigation and zoom for PDFs, plus a text viewer |
+| Word, PowerPoint, and Excel | Visual DOCX, PPTX, and XLSX previews, including PowerPoint slide navigation and Excel worksheet tabs |
+| Archives and APKs | Browse and review files by category |
 
-Update it as the project evolves rather than treating it as a static README.
+Review decisions and Trash entries are saved locally. You can set a retention period or keep files in Trash until you restore or delete them. Complex Office layouts are still being refined and may look different from the original.
 
-## Development
+## Test on Android
 
-Install dependencies:
+Tester APKs have been shared directly. Public downloads will appear under [GitHub Releases](https://github.com/Shaurya609/SwyftPix/releases) when published.
 
-```bash
-npm install
-```
+1. Install the tester APK provided by the maintainer on an ARM64 phone running Android 11 or newer.
+2. Open SwyftPix, tap **Allow Storage Access**, and enable **All Files Access** in Android Settings. Return to the app to choose a category.
+3. Try reviewing and restoring a disposable file. To test permanent deletion, use a disposable copy and verify that it disappears from the phone's file manager as well as SwyftPix Trash.
 
-Start the development client:
+File discovery and previews run on the device. On Home, **Check for app updates** looks for a newer signed release on GitHub. When an update is available, SwyftPix verifies the download before Android asks for installation approval.
 
-```bash
-npx expo start --dev-client
-```
+Found a bug? Include your phone model, Android version, SwyftPix version, and steps to reproduce when you [open an issue](https://github.com/Shaurya609/SwyftPix/issues).
 
-For native Android changes, rebuild the development application:
+## Run from source
 
-```bash
+Install Node.js and npm, JDK 17, and Android Studio with the Android SDK and platform tools. Set `ANDROID_HOME` to your SDK location and connect a device with USB debugging enabled or start an Android emulator.
+
+```sh
+git clone --branch phase-2d-retention https://github.com/Shaurya609/SwyftPix.git
+cd SwyftPix
+npm ci
 npx expo run:android
 ```
 
-## Repository
+SwyftPix uses Expo SDK 54, React Native, TypeScript, SQLite, and custom Android modules written in Kotlin. The development build includes the native preview and storage modules. Once the build is installed, use `npx expo start --dev-client` for JavaScript and TypeScript changes. Rebuild with `npx expo run:android` after changing native code.
 
-The active development branch for the current retention/document-preview workstream is `phase-2d-retention`.
+```sh
+npx tsc --noEmit
+git diff --check
+```
+
+See the [Android release guide](https://github.com/Shaurya609/SwyftPix/blob/phase-2d-retention/docs/ANDROID_RELEASE.md) for standalone APK builds, signing, and publishing updates.
