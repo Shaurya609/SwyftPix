@@ -1,50 +1,52 @@
-# Welcome to your Expo app 👋
+<p align="center">
+  <img src="assets/images/icon.png" alt="SwyftPix app icon" width="112">
+</p>
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+# SwyftPix
 
-## Get started
+SwyftPix is an Android app for reviewing and cleaning up files on your phone. Pick a category, preview each file, then swipe right to keep it or left to move it to SwyftPix Trash. Open Trash to restore a file or permanently delete it from the device.
 
-1. Install dependencies
+SwyftPix is in early Android testing. The current app source lives on [`phase-2d-retention`](https://github.com/Shaurya609/SwyftPix/tree/phase-2d-retention).
 
-   ```bash
-   npm install
-   ```
+## What you can review
 
-2. Start the app
+| Category | In-app support |
+| --- | --- |
+| Photos, videos, and audio | Image previews and video or audio playback |
+| PDF and plain text | Page navigation and zoom for PDFs, plus a text viewer |
+| Word, PowerPoint, and Excel | Visual DOCX, PPTX, and XLSX previews, including PowerPoint slide navigation and Excel worksheet tabs |
+| Archives and APKs | Browse and review files by category |
 
-   ```bash
-   npx expo start
-   ```
+Review decisions and Trash entries are saved locally. You can set a retention period or keep files in Trash until you restore or delete them. Complex Office layouts are still being refined and may look different from the original.
 
-In the output, you'll find options to open the app in a
+## Test on Android
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+Tester APKs have been shared directly. Public downloads will appear under [GitHub Releases](https://github.com/Shaurya609/SwyftPix/releases) when published.
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+1. Install the tester APK provided by the maintainer on an ARM64 phone running Android 11 or newer.
+2. Open SwyftPix, tap **Allow Storage Access**, and enable **All Files Access** in Android Settings. Return to the app to choose a category.
+3. Try reviewing and restoring a disposable file. To test permanent deletion, use a disposable copy and verify that it disappears from the phone's file manager as well as SwyftPix Trash.
 
-## Get a fresh project
+File discovery and previews run on the device. On Home, **Check for app updates** looks for a newer signed release on GitHub. When an update is available, SwyftPix verifies the download before Android asks for installation approval.
 
-When you're ready, run:
+Found a bug? Include your phone model, Android version, SwyftPix version, and steps to reproduce when you [open an issue](https://github.com/Shaurya609/SwyftPix/issues).
 
-```bash
-npm run reset-project
+## Run from source
+
+Install Node.js and npm, JDK 17, and Android Studio with the Android SDK and platform tools. Set `ANDROID_HOME` to your SDK location and connect a device with USB debugging enabled or start an Android emulator.
+
+```sh
+git clone --branch phase-2d-retention https://github.com/Shaurya609/SwyftPix.git
+cd SwyftPix
+npm ci
+npx expo run:android
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+SwyftPix uses Expo SDK 54, React Native, TypeScript, SQLite, and custom Android modules written in Kotlin. The development build includes the native preview and storage modules. Once the build is installed, use `npx expo start --dev-client` for JavaScript and TypeScript changes. Rebuild with `npx expo run:android` after changing native code.
 
-## Learn more
+```sh
+npx tsc --noEmit
+git diff --check
+```
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+See the [Android release guide](https://github.com/Shaurya609/SwyftPix/blob/phase-2d-retention/docs/ANDROID_RELEASE.md) for standalone APK builds, signing, and publishing updates.
