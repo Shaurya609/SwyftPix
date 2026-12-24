@@ -37,12 +37,12 @@ for basename,m in [('slides.pptx',pres),('doctype.pptx','<!DOCTYPE p:presentatio
 
 '@ | python -
 if($LASTEXITCODE){exit $LASTEXITCODE}
-if (-not $env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME = Join-Path $HOME '.gradle' }
-$c=Join-Path $env:GRADLE_USER_HOME 'caches/modules-2/files-2.1'
-function Jar($group,$module,$ver){ (Get-ChildItem (Join-Path $c "$group/$module/$ver") -Recurse -Filter '*.jar' | Select-Object -First 1).FullName }
-$std=Jar 'org.jetbrains.kotlin' 'kotlin-stdlib' '2.1.20'
-$xml=Jar 'net.sf.kxml' 'kxml2' '2.3.0'
-$cp=@($std,(Jar 'org.jetbrains.kotlin' 'kotlin-compiler-embeddable' '2.1.20'),(Jar 'org.jetbrains.kotlin' 'kotlin-script-runtime' '*'),(Jar 'org.jetbrains.kotlin' 'kotlin-daemon-embeddable' '2.1.20'),(Jar 'org.jetbrains.kotlinx' 'kotlinx-coroutines-core-jvm' '*'),(Jar 'org.jetbrains.intellij.deps' 'trove4j' '*'),(Jar 'org.jetbrains' 'annotations' '*')) -join ';'
+$gradleHome = if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $env:USERPROFILE '.gradle' }
+$compiler = Get-ChildItem (Join-Path $gradleHome 'wrapper/dists') -Recurse -Filter 'kotlin-compiler-embeddable-*.jar' | Select-Object -First 1
+$xml = Get-ChildItem (Join-Path $gradleHome 'caches/modules-2/files-2.1/net.sf.kxml/kxml2') -Recurse -Filter 'kxml2-*.jar' | Select-Object -First 1 -ExpandProperty FullName
+if (!$compiler -or !$xml) { throw 'Run the Android Gradle build first to populate the wrapper and kXML caches.' }
+$std = Get-ChildItem $compiler.DirectoryName -Filter 'kotlin-stdlib-*.jar' | Select-Object -First 1 -ExpandProperty FullName
+$cp = Join-Path $compiler.DirectoryName '*'
 java -cp $cp org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$std;$xml" -d .expo/preview-check/out.jar .expo/preview-check/PreviewCheck.kt
 if($LASTEXITCODE){exit $LASTEXITCODE}
 java -cp "$std;$xml;.expo/preview-check/out.jar" PreviewCheckKt .expo/preview-check/slides.pptx .expo/preview-check/doctype.pptx

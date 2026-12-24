@@ -10,6 +10,7 @@ import android.util.Base64
 import androidx.core.content.FileProvider
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.functions.Queues
 import org.json.JSONObject
 import java.io.File
 import java.net.URL
@@ -28,10 +29,21 @@ class SwyftPixUpdateModule : Module() {
     Name("SwyftPixUpdate")
     AsyncFunction("check") {
       val latest = loadRelease()
-      mapOf("available" to (latest.version > installedVersion()), "version" to latest.label)
+      mapOf("available" to (latest != null && latest.version > installedVersion()), "version" to latest?.label.orEmpty())
     }
-    AsyncFunction("install") { selected: String -> installUpdate(selected) }
+    Function("canInstall") { canInstall() }
+    Function("openInstallSettings") {
+      val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(intent)
+    }
+    AsyncFunction("install") { selected: String -> installUpdate(selected) }.runOnQueue(Queues.DEFAULT)
   }
+
+  private fun canInstall(): Boolean =
+    Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
+
+  private class AssetNotFound : java.io.IOException()
 
   private fun stream(url: String, block: (java.io.InputStream) -> Unit) {
     var current = URL(url)
@@ -45,6 +57,7 @@ class SwyftPixUpdateModule : Module() {
         when (c.responseCode) {
           301, 302, 303, 307, 308 -> current = URL(current, requireNotNull(c.getHeaderField("Location")))
           200 -> { c.inputStream.use(block); return }
+          404 -> throw AssetNotFound()
           else -> error("The GitHub update feed is unavailable.")
         }
       } finally { c.disconnect() }
@@ -66,11 +79,12 @@ class SwyftPixUpdateModule : Module() {
     return out.toByteArray()
   }
 
-  private fun loadRelease(): Release {
+  private fun loadRelease(): Release? {
     val keyText = try { context.assets.open("swyftpix-update-public-key.b64").bufferedReader().use { it.readText() } }
       catch (_: java.io.IOException) { error("The signed update channel is not configured in this build.") }
     val key = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(Base64.decode(keyText, Base64.DEFAULT)))
-    val body = readLimited(base + "latest/download/update.json", 16384)
+    val body = try { readLimited(base + "latest/download/update.json", 16384) }
+      catch (_: AssetNotFound) { return null }
     val signature = Base64.decode(readLimited(base + "latest/download/update.sig", 4096), Base64.DEFAULT)
     require(Signature.getInstance("SHA256withRSA").apply { initVerify(key); update(body) }.verify(signature)) {
       "Update metadata failed signature verification."
@@ -92,16 +106,11 @@ class SwyftPixUpdateModule : Module() {
 
   @Synchronized
   @Suppress("DEPRECATION")
-  private fun installUpdate(selected: String): String {
-    val release = loadRelease()
+  private fun installUpdate(selected: String) {
+    require(canInstall()) { "Allow installs from SwyftPix in Android Settings and try again." }
+    val release = checkNotNull(loadRelease()) { "No update has been published." }
     require(release.label == selected) { "The release changed. Check for updates again." }
     require(release.version > installedVersion()) { "No newer update is available." }
-    val activity = requireNotNull(appContext.activityProvider?.currentActivity)
-    if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
-      activity.runOnUiThread { activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-        Uri.parse("package:" + context.packageName))) }
-      return "permission"
-    }
     val dir = File(context.cacheDir, "swyft-updates").apply { mkdirs() }
     require(dir.usableSpace > release.bytes)
     val temp = File.createTempFile("pending-", ".apk", dir)
@@ -138,12 +147,11 @@ class SwyftPixUpdateModule : Module() {
       }
       val uri = FileProvider.getUriForFile(context, context.packageName + ".swyftupdates", temp)
       val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      activity.runOnUiThread { activity.startActivity(intent) }
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(intent)
       installerStarted = true
       dir.listFiles()?.filter { it != temp && it.name.startsWith("pending-") && it.name.endsWith(".apk") }
         ?.forEach { it.delete() }
-      return "installer"
     } finally { if (!installerStarted) temp.delete() }
   }
 }
